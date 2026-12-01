@@ -1,25 +1,21 @@
 package com.smartcart.inventory_service.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.IdClass;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 
 @Entity
 @Table(name = "stock_reservation_items")
-@IdClass(StockReservationItemId.class)
 public class StockReservationItem {
 
-    @Id
-    @ManyToOne(optional = false)
+    @EmbeddedId
+    private StockReservationItemId id;
+
+    @MapsId("reservationId")
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reservation_id", nullable = false)
     private StockReservation reservation;
 
-    @Id
-    @ManyToOne(optional = false)
+    @MapsId("productId")
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "product_id", nullable = false)
     private Inventory inventory;
 
@@ -35,14 +31,20 @@ public class StockReservationItem {
             int quantity
     ) {
         if (quantity <= 0) {
-            throw new IllegalArgumentException(
-                    "Quantity must be greater than zero"
-            );
+            throw new IllegalArgumentException("Quantity must be greater than zero");
         }
 
         this.reservation = reservation;
         this.inventory = inventory;
         this.quantity = quantity;
+        this.id = new StockReservationItemId(
+                reservation.getId(),
+                inventory.getProductId()
+        );
+    }
+
+    public StockReservationItemId getId() {
+        return id;
     }
 
     public StockReservation getReservation() {

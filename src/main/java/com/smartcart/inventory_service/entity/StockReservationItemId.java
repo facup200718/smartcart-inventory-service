@@ -1,38 +1,48 @@
 package com.smartcart.inventory_service.entity;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
+
 import java.io.Serializable;
 import java.util.Objects;
 import java.util.UUID;
 
+@Embeddable
 public class StockReservationItemId implements Serializable {
 
-    private UUID reservation;
-    private UUID inventory;
+    @Column(name = "reservation_id")
+    private UUID reservationId;
 
-    public StockReservationItemId() {
+    @Column(name = "product_id")
+    private UUID productId;
+
+    protected StockReservationItemId() {
     }
 
-    public StockReservationItemId(UUID reservation, UUID inventory) {
-        this.reservation = reservation;
-        this.inventory = inventory;
+    public StockReservationItemId(UUID reservationId, UUID productId) {
+        this.reservationId = reservationId;
+        this.productId = productId;
+    }
+
+    public UUID getReservationId() {
+        return reservationId;
+    }
+
+    public UUID getProductId() {
+        return productId;
     }
 
     @Override
     public boolean equals(Object object) {
-        if (this == object) {
-            return true;
-        }
+        if (this == object) return true;
+        if (!(object instanceof StockReservationItemId that)) return false;
 
-        if (!(object instanceof StockReservationItemId that)) {
-            return false;
-        }
-
-        return Objects.equals(reservation, that.reservation)
-                && Objects.equals(inventory, that.inventory);
+        return Objects.equals(reservationId, that.reservationId)
+                && Objects.equals(productId, that.productId);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(reservation, inventory);
+        return Objects.hash(reservationId, productId);
     }
 }
