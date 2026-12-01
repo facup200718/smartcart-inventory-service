@@ -1,0 +1,1 @@
+# SmartCart Inventory Service
