@@ -61,6 +61,9 @@ class ReservationServiceTest {
                 any(Instant.class)
         )).thenReturn(List.of(reservation));
 
+        when(inventoryRepository.findAllByProductIdsForUpdate(anyList()))
+                .thenReturn(List.of(inventory));
+
         // Act
         int expiredCount = reservationService.expireReservations();
 
@@ -120,6 +123,8 @@ class ReservationServiceTest {
         ))
                 .thenReturn(List.of(reservation))
                 .thenReturn(List.of());
+        when(inventoryRepository.findAllByProductIdsForUpdate(anyList()))
+                .thenReturn(List.of(inventory));
 
         // Act
         int firstExecution = reservationService.expireReservations();

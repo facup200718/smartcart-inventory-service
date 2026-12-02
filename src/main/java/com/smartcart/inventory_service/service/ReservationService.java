@@ -11,6 +11,8 @@ import com.smartcart.inventory_service.entity.StockReservationItem;
 import com.smartcart.inventory_service.exception.ReservationNotFoundException;
 import com.smartcart.inventory_service.repository.InventoryRepository;
 import com.smartcart.inventory_service.repository.StockReservationRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 
@@ -24,6 +26,9 @@ import java.util.stream.Collectors;
 
 @Service
 public class ReservationService {
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     private static final long RESERVATION_TTL_MINUTES = 15;
 
@@ -98,7 +103,7 @@ public class ReservationService {
                 expiresAt
         );
 
-        reservationRepository.save(reservation);
+        reservation = reservationRepository.save(reservation);
 
         for (Map.Entry<UUID, Integer> entry : requestedItems.entrySet()) {
             Inventory inventory = inventoryByProductId.get(entry.getKey());
@@ -107,6 +112,10 @@ public class ReservationService {
             inventory.reserve(quantity);
 
             reservation.addItem(inventory, quantity);
+        }
+
+        for (StockReservationItem item : reservation.getItems()) {
+            entityManager.persist(item);
         }
 
         return toResponse(reservation);
@@ -146,11 +155,29 @@ public class ReservationService {
     public StockReservationResponse confirmReservation(UUID reservationId) {
         StockReservation reservation = getReservationForUpdate(reservationId);
 
-        reservation.getItems().forEach(item ->
-                item.getInventory().confirmReservation(item.getQuantity())
-        );
+        Map<UUID, Inventory> inventories = lockInventories(reservation);
+        for (StockReservationItem item : reservation.getItems()) {
+            UUID productId = item.getInventory().getProductId();
+            Inventory inventory = inventories.get(productId);
+
+            System.out.println("BEFORE CONFIRM:");
+            System.out.println("Managed: " + entityManager.contains(inventory));
+            System.out.println("Total: " + inventory.getTotalQuantity());
+            System.out.println("Reserved: " + inventory.getReservedQuantity());
+
+            inventory.confirmReservation(item.getQuantity());
+
+            System.out.println("AFTER CONFIRM:");
+            System.out.println("Total: " + inventory.getTotalQuantity());
+            System.out.println("Reserved: " + inventory.getReservedQuantity());
+        }
+
+        entityManager.flush();
+
+        System.out.println("AFTER FLUSH");
 
         reservation.confirm();
+
         return toResponse(reservation);
     }
 
@@ -158,11 +185,31 @@ public class ReservationService {
     public StockReservationResponse releaseReservation(UUID reservationId) {
         StockReservation reservation = getReservationForUpdate(reservationId);
 
-        reservation.getItems().forEach(item ->
-                item.getInventory().releaseReservation(item.getQuantity())
-        );
+        Map<UUID, Inventory> inventories = lockInventories(reservation);
+
+        for (StockReservationItem item : reservation.getItems()) {
+            UUID productId = item.getInventory().getProductId();
+
+            Inventory inventory = inventories.get(productId);
+
+            System.out.println("BEFORE RELEASE:");
+            System.out.println("Managed: " + entityManager.contains(inventory));
+            System.out.println("Total: " + inventory.getTotalQuantity());
+            System.out.println("Reserved: " + inventory.getReservedQuantity());
+
+            inventory.releaseReservation(item.getQuantity());
+
+            System.out.println("AFTER RELEASE:");
+            System.out.println("Total: " + inventory.getTotalQuantity());
+            System.out.println("Reserved: " + inventory.getReservedQuantity());
+        }
+
+        entityManager.flush();
+
+        System.out.println("AFTER FLUSH");
 
         reservation.release();
+
         return toResponse(reservation);
     }
 
@@ -184,13 +231,46 @@ public class ReservationService {
                 );
 
         for (StockReservation reservation : expiredReservations) {
+            Map<UUID, Inventory> inventories = lockInventories(reservation);
+
             for (StockReservationItem item : reservation.getItems()) {
-                item.getInventory().releaseReservation(item.getQuantity());
+                UUID productId = item.getInventory().getProductId();
+
+                Inventory inventory = inventories.get(productId);
+
+                inventory.releaseReservation(item.getQuantity());
             }
 
             reservation.expire();
         }
 
         return expiredReservations.size();
+    }
+
+    private Map<UUID, Inventory> lockInventories(StockReservation reservation) {
+        List<UUID> productIds = reservation.getItems().stream()
+                .map(item -> item.getId().getProductId())
+                .sorted()
+                .toList();
+
+        if (productIds.isEmpty()) {
+            throw new IllegalStateException(
+                    "Reservation has no items: " + reservation.getId()
+            );
+        }
+
+        List<Inventory> inventories =
+                inventoryRepository.findAllByProductIdsForUpdate(productIds);
+
+        if (inventories.size() != productIds.size()) {
+            throw new IllegalStateException(
+                    "One or more inventory records no longer exist"
+            );
+        }
+
+        return inventories.stream().collect(Collectors.toMap(
+                Inventory::getProductId,
+                Function.identity()
+        ));
     }
 }
