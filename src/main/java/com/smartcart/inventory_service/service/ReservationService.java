@@ -7,6 +7,7 @@ import com.smartcart.inventory_service.dto.response.StockReservationResponse;
 import com.smartcart.inventory_service.entity.Inventory;
 import com.smartcart.inventory_service.entity.StockReservation;
 import com.smartcart.inventory_service.entity.StockReservationItem;
+import com.smartcart.inventory_service.exception.ReservationNotFoundException;
 import com.smartcart.inventory_service.repository.InventoryRepository;
 import com.smartcart.inventory_service.repository.StockReservationRepository;
 import jakarta.transaction.Transactional;
@@ -138,5 +139,36 @@ public class ReservationService {
                 reservation.getExpiresAt(),
                 items
         );
+    }
+
+    @Transactional
+    public StockReservationResponse confirmReservation(UUID reservationId) {
+        StockReservation reservation = getReservationForUpdate(reservationId);
+
+        reservation.getItems().forEach(item ->
+                item.getInventory().confirmReservation(item.getQuantity())
+        );
+
+        reservation.confirm();
+        return toResponse(reservation);
+    }
+
+    @Transactional
+    public StockReservationResponse releaseReservation(UUID reservationId) {
+        StockReservation reservation = getReservationForUpdate(reservationId);
+
+        reservation.getItems().forEach(item ->
+                item.getInventory().releaseReservation(item.getQuantity())
+        );
+
+        reservation.release();
+        return toResponse(reservation);
+    }
+
+    private StockReservation getReservationForUpdate(UUID reservationId) {
+        return reservationRepository.findByIdForUpdate(reservationId)
+                .orElseThrow(() -> new ReservationNotFoundException(
+                        "Reservation not found: " + reservationId
+                ));
     }
 }

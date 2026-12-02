@@ -1,66 +1,127 @@
-# Inventory Service API
+## Stock Reservations
 
-Base URL: `/api/v1/inventory`
+Base path: `/api/v1/inventory/reservations`
 
-## Create Inventory
+### 1. Create Stock Reservation
 
-`POST /{productId}`
+Creates a stock reservation for an order.
 
-Creates an inventory record for a product.
+**Endpoint**
 
-Request:
+`POST /api/v1/inventory/reservations`
 
-```json
-{
-  "quantity": 20
-}
-```
-
-Response: `201 Created`.
-
-## Get Inventory
-
-`GET /{productId}`
-
-Returns physical, reserved and available quantities.
-
-Response: `200 OK`.
-
-## Add Stock
-
-`PATCH /{productId}/add`
-
-Adds physical stock.
-
-Request:
+**Request body**
 
 ```json
 {
-  "quantity": 10
+  "orderId": "11111111-1111-1111-1111-111111111111",
+  "items": [
+    {
+      "productId": "22222222-2222-2222-2222-222222222222",
+      "quantity": 2
+    }
+  ]
 }
+````
+
+**Success response**
+
+`201 Created`
+
 ```
-
-Response: `200 OK`.
-
-## Remove Stock
-
-`PATCH /{productId}/remove`
-
-Removes available physical stock.
-
-Request:
-
-```json
 {
-  "quantity": 5
+  "id": "33333333-3333-3333-3333-333333333333",
+  "orderId": "11111111-1111-1111-1111-111111111111",
+  "status": "ACTIVE",
+  "expiresAt": "2026-12-02T15:00:00Z",
+  "items": [
+    {
+      "productId": "22222222-2222-2222-2222-222222222222",
+      "quantity": 2
+    }
+  ]
 }
 ```
 
-Response: `200 OK`.
+**Business rules**
 
-## Errors
+- An order can have only one reservation.
+- All requested products must have inventory records.
+- All requested quantities must be available.
+- The operation is atomic: either all items are reserved or none are.
+- Duplicate product IDs in the request are rejected.
+- Reservations expire after 15 minutes.
 
-- `400 Bad Request`: invalid quantity or malformed request.
-- `404 Not Found`: inventory does not exist.
-- `409 Conflict`: duplicate inventory or insufficient stock.
-- `500 Internal Server Error`: unexpected failure.
+### **2. Get Stock Reservation**
+
+Retrieves a reservation by its ID.
+
+**Endpoint**
+
+`GET /api/v1/inventory/reservations/{reservationId}`
+
+**Success response**
+
+`200 OK`
+
+Returns the stock reservation representation described above.
+
+### **3. Confirm Stock Reservation**
+
+Confirms an active reservation.
+
+**Endpoint**
+
+`PATCH /api/v1/inventory/reservations/{reservationId}/confirm`
+
+**Success response**
+
+`200 OK`
+
+Returns the updated stock reservation.
+
+**Business rules**
+
+- Only active reservations can be confirmed.
+- Confirmation decreases both total inventory quantity and reserved quantity.
+- The operation must update the reservation and inventory within the same transaction.
+
+### **4. Release Stock Reservation**
+
+Releases an active reservation.
+
+**Endpoint**
+
+`PATCH /api/v1/inventory/reservations/{reservationId}/release`
+
+**Success response**
+
+`200 OK`
+
+Returns the updated stock reservation.
+
+**Business rules**
+
+- Only active reservations can be released.
+- Releasing a reservation decreases reserved quantity.
+- Total inventory quantity remains unchanged.
+- The operation must update the reservation and inventory within the same transaction.
+
+### **Error Responses**
+
+| HTTP Status     | Description                                                             |
+| --------------- | ----------------------------------------------------------------------- |
+| 400 Bad Request | Invalid request body or invalid arguments                               |
+| 404 Not Found   | Reservation does not exist                                              |
+| 409 Conflict    | Insufficient stock, duplicate reservation, or invalid reservation state |
+
+Error response format:
+
+```
+{
+  "timestamp": "2026-12-02T15:00:00Z",
+  "status": 409,
+  "error": "Conflict",
+  "message": "Insufficient stock for product"
+}
+```

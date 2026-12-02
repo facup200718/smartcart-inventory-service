@@ -72,10 +72,8 @@ public class Inventory {
     }
 
     public void confirmReservation(int quantity) {
-        if (quantity <= 0 || reservedQuantity < quantity) {
-            throw new IllegalStateException(
-                    "Invalid reservation quantity"
-            );
+        if (quantity <= 0 || reservedQuantity < quantity || totalQuantity < quantity) {
+            throw new IllegalStateException("Invalid reservation confirmation");
         }
 
         reservedQuantity -= quantity;
@@ -85,9 +83,7 @@ public class Inventory {
 
     public void releaseReservation(int quantity) {
         if (quantity <= 0 || reservedQuantity < quantity) {
-            throw new IllegalStateException(
-                    "Invalid reservation quantity"
-            );
+            throw new IllegalStateException("Invalid reservation release");
         }
 
         reservedQuantity -= quantity;
@@ -145,4 +141,6 @@ public class Inventory {
         totalQuantity -= quantity;
         updatedAt = Instant.now();
     }
+
+
 }
