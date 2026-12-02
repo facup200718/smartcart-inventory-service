@@ -5,6 +5,7 @@ import com.smartcart.inventory_service.dto.request.ReservationItemRequest;
 import com.smartcart.inventory_service.dto.response.StockReservationItemResponse;
 import com.smartcart.inventory_service.dto.response.StockReservationResponse;
 import com.smartcart.inventory_service.entity.Inventory;
+import com.smartcart.inventory_service.entity.ReservationStatus;
 import com.smartcart.inventory_service.entity.StockReservation;
 import com.smartcart.inventory_service.entity.StockReservationItem;
 import com.smartcart.inventory_service.exception.ReservationNotFoundException;
@@ -170,5 +171,26 @@ public class ReservationService {
                 .orElseThrow(() -> new ReservationNotFoundException(
                         "Reservation not found: " + reservationId
                 ));
+    }
+
+    @Transactional
+    public int expireReservations() {
+        Instant now = Instant.now();
+
+        List<StockReservation> expiredReservations =
+                reservationRepository.findExpiredReservationsForUpdate(
+                        ReservationStatus.ACTIVE,
+                        now
+                );
+
+        for (StockReservation reservation : expiredReservations) {
+            for (StockReservationItem item : reservation.getItems()) {
+                item.getInventory().releaseReservation(item.getQuantity());
+            }
+
+            reservation.expire();
+        }
+
+        return expiredReservations.size();
     }
 }

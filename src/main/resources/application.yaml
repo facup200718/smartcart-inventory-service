@@ -35,3 +35,7 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
     enabled: true
+
+inventory:
+  reservations:
+    expiration-interval-ms: ${RESERVATION_EXPIRATION_INTERVAL_MS:60000}

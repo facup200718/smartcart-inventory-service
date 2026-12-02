@@ -32,4 +32,16 @@ public interface StockReservationRepository
     Optional<StockReservation> findByIdForUpdate(
             @Param("reservationId") UUID reservationId
     );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+    SELECT r
+    FROM StockReservation r
+    WHERE r.status = :status
+      AND r.expiresAt <= :now
+    """)
+    List<StockReservation> findExpiredReservationsForUpdate(
+            @Param("status") ReservationStatus status,
+            @Param("now") Instant now
+    );
 }

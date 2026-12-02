@@ -66,3 +66,36 @@ The primary key is composed of `reservation_id` and `product_id`.
 - Expiring a reservation releases its reserved quantity.
 
 All stock-changing operations must be transactional.
+
+## Reservation expiration and stock consistency
+
+The `stock_reservations` table stores the reservation status and expiration timestamp.
+
+Relevant columns:
+
+| Column | Purpose |
+|---|---|
+| `status` | Current reservation lifecycle status |
+| `expires_at` | Timestamp after which an active reservation can expire |
+| `updated_at` | Last reservation modification timestamp |
+
+An index on `(status, expires_at)` supports the scheduled expiration query by allowing the service to efficiently locate active reservations whose expiration timestamp has passed.
+
+### Expiration transaction
+
+The expiration process runs inside a database transaction.
+
+For each expired reservation:
+
+1. The reservation is locked before processing.
+2. Its reservation items are retrieved.
+3. The reserved quantity is released from each associated inventory record.
+4. The reservation status is changed to `EXPIRED`.
+
+The inventory update only decreases `reserved_quantity`. It does not modify `total_quantity`.
+
+This preserves the inventory invariant:
+
+`0 <= reserved_quantity <= total_quantity`
+
+The process must be idempotent: only `ACTIVE` reservations can be expired, preventing repeated executions from releasing the same stock more than once.

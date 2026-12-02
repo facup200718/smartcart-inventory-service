@@ -125,3 +125,42 @@ Error response format:
   "message": "Insufficient stock for product"
 }
 ```
+
+## Automatic reservation expiration
+
+Stock reservations expire automatically after their configured lifetime.
+
+The default reservation lifetime is 15 minutes.
+
+The Inventory Service periodically checks for reservations that:
+
+- Have status `ACTIVE`.
+- Have an `expiresAt` timestamp equal to or earlier than the current time.
+
+When a reservation expires, the service changes its status to `EXPIRED` and releases all associated reserved quantities.
+
+No API request is required to trigger this process.
+
+### Reservation status transitions
+
+| Current status | Operation | Result |
+|---|---|---|
+| `ACTIVE` | Confirm | `CONFIRMED` |
+| `ACTIVE` | Release | `RELEASED` |
+| `ACTIVE` | Automatic expiration | `EXPIRED` |
+
+Reservations that are already `CONFIRMED`, `RELEASED`, or `EXPIRED` are not processed again by the expiration scheduler.
+
+### Configuration
+
+The expiration scheduler interval can be configured through the following environment variable:
+
+`RESERVATION_EXPIRATION_INTERVAL_MS`
+
+Default value: `60000` milliseconds (60 seconds).
+
+Example:
+
+`RESERVATION_EXPIRATION_INTERVAL_MS=30000`
+
+This changes the scheduler interval to 30 seconds. It does not change the reservation lifetime.
