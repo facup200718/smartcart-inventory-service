@@ -124,7 +124,7 @@ public class ReservationService {
     @Transactional
     public StockReservationResponse getReservation(UUID reservationId) {
         StockReservation reservation = reservationRepository.findById(reservationId)
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new ReservationNotFoundException(
                         "Reservation not found: " + reservationId
                 ));
 

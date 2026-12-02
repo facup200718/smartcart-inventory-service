@@ -1,6 +1,7 @@
 {
   "info": {
     "name": "SmartCart Inventory Service",
+    "description": "Colección para probar inventario y ciclo de vida de reservas. Ejecutar las carpetas en orden cuando se use el flujo completo. Las pruebas de confirmación y liberación usan reservas distintas.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -11,51 +12,685 @@
     {
       "key": "productId",
       "value": "00000000-0000-0000-0000-000000000001"
+    },
+    {
+      "key": "reservationId",
+      "value": ""
+    },
+    {
+      "key": "releaseReservationId",
+      "value": ""
+    },
+    {
+      "key": "confirmOrderId",
+      "value": ""
+    },
+    {
+      "key": "releaseOrderId",
+      "value": ""
+    },
+    {
+      "key": "duplicateOrderId",
+      "value": ""
+    },
+    {
+      "key": "missingReservationId",
+      "value": "00000000-0000-0000-0000-000000000099"
     }
   ],
   "item": [
     {
-      "name": "Create Inventory",
-      "request": {
-        "method": "POST",
-        "header": [{"key": "Content-Type", "value": "application/json"}],
-        "body": {
-          "mode": "raw",
-          "raw": "{\"quantity\":20}"
+      "name": "Inventory",
+      "item": [
+        {
+          "name": "Create Inventory",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Inventory created (200 or 201)', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"quantity\":20}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/inventory/{{productId}}"
+          }
         },
-        "url": "{{baseUrl}}/api/v1/inventory/{{productId}}"
-      }
+        {
+          "name": "Get Inventory",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Inventory found', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Inventory exposes stock quantities', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.property('totalQuantity');",
+                  "    pm.expect(body).to.have.property('reservedQuantity');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/inventory/{{productId}}"
+          }
+        },
+        {
+          "name": "Add Stock",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Stock updated', function () { pm.expect(pm.response.code).to.be.oneOf([200, 204]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"quantity\":10}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/inventory/{{productId}}/add"
+          }
+        },
+        {
+          "name": "Remove Stock",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Stock updated', function () { pm.expect(pm.response.code).to.be.oneOf([200, 204]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"quantity\":5}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/inventory/{{productId}}/remove"
+          }
+        }
+      ]
     },
     {
-      "name": "Get Inventory",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/api/v1/inventory/{{productId}}"
-      }
+      "name": "Reservations - happy path",
+      "description": "Ejecutar Create Reservation y Get Reservation. Para probar confirmación y liberación, usar las subcarpetas separadas: cada flujo crea su propia reserva.",
+      "item": [
+        {
+          "name": "Create Reservation",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const orderId = pm.variables.replaceIn('{{$guid}}');",
+                  "pm.collectionVariables.set('confirmOrderId', orderId);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Reservation created', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });",
+                  "const body = pm.response.json();",
+                  "const reservationId = body.reservationId || body.id;",
+                  "pm.test('Response contains reservation ID', function () { pm.expect(reservationId).to.be.ok; });",
+                  "if (reservationId) pm.collectionVariables.set('reservationId', reservationId);",
+                  "pm.test('Reservation is ACTIVE', function () { pm.expect(body.status).to.eql('ACTIVE'); });",
+                  "pm.test('Reservation response contains items', function () { pm.expect(body.items).to.be.an('array').that.is.not.empty; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"{{confirmOrderId}}\",\n  \"items\": [\n    {\n      \"productId\": \"{{productId}}\",\n      \"quantity\": 3\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/inventory/reservations"
+          }
+        },
+        {
+          "name": "Get Reservation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Reservation found', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Reservation contains persisted items', function () {",
+                  "    pm.expect(body.items).to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(body.items[0].productId).to.eql(pm.collectionVariables.get('productId'));",
+                  "    pm.expect(body.items[0].quantity).to.eql(3);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/inventory/reservations/{{reservationId}}"
+          }
+        },
+        {
+          "name": "Get Inventory after reservation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Inventory found', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Three units are reserved', function () { pm.expect(body.reservedQuantity).to.eql(3); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/inventory/{{productId}}"
+          }
+        }
+      ]
     },
     {
-      "name": "Add Stock",
-      "request": {
-        "method": "PATCH",
-        "header": [{"key": "Content-Type", "value": "application/json"}],
-        "body": {
-          "mode": "raw",
-          "raw": "{\"quantity\":10}"
+      "name": "Reservations - confirm",
+      "description": "Crea una reserva independiente y luego la confirma. No reutiliza la reserva del flujo de liberación.",
+      "item": [
+        {
+          "name": "Create reservation for confirmation",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('confirmOrderId', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Reservation created', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });",
+                  "const body = pm.response.json();",
+                  "const id = body.reservationId || body.id;",
+                  "pm.test('Reservation ID returned', function () { pm.expect(id).to.be.ok; });",
+                  "if (id) pm.collectionVariables.set('reservationId', id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderId\":\"{{confirmOrderId}}\",\"items\":[{\"productId\":\"{{productId}}\",\"quantity\":3}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/inventory/reservations"
+          }
         },
-        "url": "{{baseUrl}}/api/v1/inventory/{{productId}}/add"
-      }
+        {
+          "name": "Confirm Reservation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Reservation confirmed', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Status is CONFIRMED', function () { pm.expect(body.status).to.eql('CONFIRMED'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/v1/inventory/reservations/{{reservationId}}/confirm"
+          }
+        },
+        {
+          "name": "Verify inventory after confirmation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Inventory found', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Confirmed stock deducted and reservation cleared', function () {",
+                  "    pm.expect(body.totalQuantity).to.eql(17);",
+                  "    pm.expect(body.reservedQuantity).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/inventory/{{productId}}"
+          }
+        },
+        {
+          "name": "Confirm same reservation again (expect 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Repeated confirmation rejected with 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/v1/inventory/reservations/{{reservationId}}/confirm"
+          }
+        }
+      ]
     },
     {
-      "name": "Remove Stock",
-      "request": {
-        "method": "PATCH",
-        "header": [{"key": "Content-Type", "value": "application/json"}],
-        "body": {
-          "mode": "raw",
-          "raw": "{\"quantity\":5}"
+      "name": "Reservations - release",
+      "description": "Crea otra reserva independiente y la libera.",
+      "item": [
+        {
+          "name": "Create reservation for release",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('releaseOrderId', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Reservation created', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });",
+                  "const body = pm.response.json();",
+                  "const id = body.reservationId || body.id;",
+                  "pm.test('Reservation ID returned', function () { pm.expect(id).to.be.ok; });",
+                  "if (id) pm.collectionVariables.set('releaseReservationId', id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderId\":\"{{releaseOrderId}}\",\"items\":[{\"productId\":\"{{productId}}\",\"quantity\":3}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/inventory/reservations"
+          }
         },
-        "url": "{{baseUrl}}/api/v1/inventory/{{productId}}/remove"
-      }
+        {
+          "name": "Release Reservation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Reservation released', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Status is RELEASED', function () { pm.expect(body.status).to.eql('RELEASED'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/v1/inventory/reservations/{{releaseReservationId}}/release"
+          }
+        },
+        {
+          "name": "Verify inventory after release",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Inventory found', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Released stock is available again', function () {",
+                  "    pm.expect(body.totalQuantity).to.eql(20);",
+                  "    pm.expect(body.reservedQuantity).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/inventory/{{productId}}"
+          }
+        },
+        {
+          "name": "Release same reservation again (expect 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Repeated release rejected with 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/v1/inventory/reservations/{{releaseReservationId}}/release"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reservations - validation and errors",
+      "item": [
+        {
+          "name": "Insufficient stock (expect 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Insufficient stock returns 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderId\":\"{{$guid}}\",\"items\":[{\"productId\":\"{{productId}}\",\"quantity\":999999}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/inventory/reservations"
+          }
+        },
+        {
+          "name": "Duplicate order (expect 201)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('duplicateOrderId', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('First reservation created', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderId\":\"{{duplicateOrderId}}\",\"items\":[{\"productId\":\"{{productId}}\",\"quantity\":1}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/inventory/reservations"
+          }
+        },
+        {
+          "name": "Duplicate order - repeat same request (expect 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Duplicate order rejected with 409', function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderId\":\"{{duplicateOrderId}}\",\"items\":[{\"productId\":\"{{productId}}\",\"quantity\":1}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/inventory/reservations"
+          }
+        },
+        {
+          "name": "Invalid quantity zero (expect 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invalid quantity rejected with 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderId\":\"{{$guid}}\",\"items\":[{\"productId\":\"{{productId}}\",\"quantity\":0}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/inventory/reservations"
+          }
+        },
+        {
+          "name": "Duplicate product in request (expect 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Duplicate product rejected with 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderId\":\"{{$guid}}\",\"items\":[{\"productId\":\"{{productId}}\",\"quantity\":1},{\"productId\":\"{{productId}}\",\"quantity\":1}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/inventory/reservations"
+          }
+        },
+        {
+          "name": "Get nonexistent reservation (expect 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Missing reservation returns 404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/inventory/reservations/{{missingReservationId}}"
+          }
+        }
+      ]
     }
   ]
 }
