@@ -57,6 +57,22 @@ public class StockReservation {
     }
 
     public void addItem(Inventory inventory, int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException(
+                    "Quantity must be greater than zero"
+            );
+        }
+
+        boolean alreadyExists = items.stream()
+                .anyMatch(item -> item.getInventory().getProductId()
+                        .equals(inventory.getProductId()));
+
+        if (alreadyExists) {
+            throw new IllegalArgumentException(
+                    "Product already exists in reservation"
+            );
+        }
+
         items.add(new StockReservationItem(this, inventory, quantity));
         updatedAt = Instant.now();
     }

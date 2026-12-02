@@ -3,5 +3,59 @@
     "name": "SmartCart Inventory Service",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
-  "item": []
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8085"
+    },
+    {
+      "key": "productId",
+      "value": "00000000-0000-0000-0000-000000000001"
+    }
+  ],
+  "item": [
+    {
+      "name": "Create Inventory",
+      "request": {
+        "method": "POST",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"quantity\":20}"
+        },
+        "url": "{{baseUrl}}/api/v1/inventory/{{productId}}"
+      }
+    },
+    {
+      "name": "Get Inventory",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/inventory/{{productId}}"
+      }
+    },
+    {
+      "name": "Add Stock",
+      "request": {
+        "method": "PATCH",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"quantity\":10}"
+        },
+        "url": "{{baseUrl}}/api/v1/inventory/{{productId}}/add"
+      }
+    },
+    {
+      "name": "Remove Stock",
+      "request": {
+        "method": "PATCH",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"quantity\":5}"
+        },
+        "url": "{{baseUrl}}/api/v1/inventory/{{productId}}/remove"
+      }
+    }
+  ]
 }

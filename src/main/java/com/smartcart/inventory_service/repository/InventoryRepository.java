@@ -14,11 +14,11 @@ public interface InventoryRepository extends JpaRepository<Inventory, UUID> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
-            SELECT i
-            FROM Inventory i
-            WHERE i.productId IN :productIds
-            ORDER BY i.productId
-            """)
+        SELECT i
+        FROM Inventory i
+        WHERE i.productId IN :productIds
+        ORDER BY i.productId
+        """)
     List<Inventory> findAllByProductIdsForUpdate(
             @Param("productIds") List<UUID> productIds
     );
